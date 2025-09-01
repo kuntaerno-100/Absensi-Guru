@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Aplikasi Absensi Guru</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; background: #f5f5f5; }
+    h2 { text-align: center; }
+    .card {
+      background: #fff; padding: 20px; margin: auto; width: 400px;
+      border-radius: 12px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    .input-group {
+      position: relative; margin: 10px 0;
+    }
+    input {
+      padding: 10px; width: 100%; border-radius: 6px;
+      border: 1px solid #ccc; font-size: 14px;
+    }
+    .eye {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      cursor: pointer; font-size: 18px; color: #555;
+    }
+    button {
+      padding: 10px; margin: 5px 0; width: 100%;
+      border-radius: 6px; border: none; font-size: 14px;
+      background: #007bff; color: #fff; cursor: pointer;
+    }
+    button:hover { background: #0056b3; }
+    .reset { background: #dc3545; }
+    .reset:hover { background: #a71d2a; }
+    table {
+      width: 100%; margin-top: 20px; border-collapse: collapse;
+      background: #fff; border-radius: 8px; overflow: hidden;
+    }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+    th { background: #007bff; color: white; }
+  </style>
+</head>
+<body>
+
+  <!-- Halaman Login -->
+  <div id="loginPage" class="card">
+    <h2>Login</h2>
+    <input type="text" id="loginUser" placeholder="Username">
+    <div class="input-group">
+      <input type="password" id="loginPass" placeholder="Password">
+      <span class="eye" onclick="togglePassword('loginPass', this)">👁️</span>
+    </div>
+    <button onclick="login()">Login</button>
+    <p style="text-align:center;">Belum punya akun? <a href="#" onclick="showRegister()">Daftar</a></p>
+    <p style="text-align:center;"><a href="#" onclick="showForgot()">Lupa Password?</a></p>
+  </div>
+
+  <!-- Halaman Register -->
+  <div id="registerPage" class="card" style="display:none;">
+    <h2>Daftar Akun</h2>
+    <input type="text" id="regUser" placeholder="Username">
+    <div class="input-group">
+      <input type="password" id="regPass" placeholder="Password">
+      <span class="eye" onclick="togglePassword('regPass', this)">👁️</span>
+    </div>
+    <button onclick="register()">Daftar</button>
+    <p style="text-align:center;">Sudah punya akun? <a href="#" onclick="showLogin()">Login</a></p>
+  </div>
+
+  <!-- Halaman Lupa Password -->
+  <div id="forgotPage" class="card" style="display:none;">
+    <h2>Lupa Password</h2>
+    <input type="text" id="forgotUser" placeholder="Masukkan Username">
+    <div class="input-group">
+      <input type="password" id="newPass" placeholder="Password Baru">
+      <span class="eye" onclick="togglePassword('newPass', this)">👁️</span>
+    </div>
+    <button onclick="resetPassword()">Reset Password</button>
+    <p style="text-align:center;"><a href="#" onclick="showLogin()">Kembali ke Login</a></p>
+  </div>
+
+  <!-- Halaman Absensi -->
+  <div id="absensiPage" style="display:none;">
+    <h2 id="judulHalaman">Absensi Guru</h2>
+    <div class="card">
+      <p>Login sebagai: <b id="currentUser"></b> (<span id="role"></span>)</p>
+      <button onclick="logout()">Logout</button>
+      <hr>
+      <div id="guruActions">
+        <button onclick="absenMasuk()">Absen Masuk</button>
+        <button onclick="absenPulang()">Absen Pulang</button>
+      </div>
+      <button onclick="exportCSV()">Export ke CSV</button>
+      <button class="reset" onclick="resetData()">Reset Data</button>
+    </div>
+
+    <table id="tabelAbsensi">
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Nama Guru</th>
+          <th>Jam Masuk</th>
+          <th>Jam Pulang</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    let dataAbsensi = [];
+    let currentUser = null;
+    let currentRole = "guru";
+
+    window.onload = function() {
+      const savedData = localStorage.getItem("absensiGuru");
+      if (savedData) dataAbsensi = JSON.parse(savedData);
+      const loggedIn = localStorage.getItem("currentUser");
+      const role = localStorage.getItem("currentRole");
+      if (loggedIn) {
+        currentUser = loggedIn;
+        currentRole = role || "guru";
+        showAbsensi();
+      }
+    };
+
+    // ===== TOGGLE PASSWORD DENGAN IKON MATA =====
+    function togglePassword(id, el) {
+      let input = document.getElementById(id);
+      if (input.type === "password") {
+        input.type = "text";
+        el.textContent = "🙈"; // berubah jadi mata tertutup
+      } else {
+        input.type = "password";
+        el.textContent = "👁️"; // kembali jadi mata terbuka
+      }
+    }
+
+    // ===== REGISTER & LOGIN =====
+    function register() {
+      const user = document.getElementById("regUser").value.trim();
+      const pass = document.getElementById("regPass").value.trim();
+      if (!user || !pass) { alert("Username & Password wajib diisi!"); return; }
+
+      let users = JSON.parse(localStorage.getItem("users") || "[]");
+      if (user.toLowerCase() === "admin" && users.find(u => u.role === "admin")) {
+        alert("Akun admin sudah ada!");
+        return;
+      }
+      if (users.find(u => u.user === user)) { alert("Username sudah terdaftar!"); return; }
+
+      let role = (user.toLowerCase() === "admin") ? "admin" : "guru";
+      users.push({ user, pass, role });
+      localStorage.setItem("users", JSON.stringify(users));
+      alert("Pendaftaran berhasil, silakan login.");
+      showLogin();
+    }
+
+    function login() {
+      const user = document.getElementById("loginUser").value.trim();
+      const pass = document.getElementById("loginPass").value.trim();
+      let users = JSON.parse(localStorage.getItem("users") || "[]");
+      const akun = users.find(u => u.user === user && u.pass === pass);
+
+      if (!akun) { alert("Username atau password salah!"); return; }
+      currentUser = user; currentRole = akun.role || "guru";
+      localStorage.setItem("currentUser", currentUser);
+      localStorage.setItem("currentRole", currentRole);
+      showAbsensi();
+    }
+
+    function logout() {
+      localStorage.removeItem("currentUser");
+      localStorage.removeItem("currentRole");
+      currentUser = null; currentRole = "guru";
+      showLogin();
+    }
+
+    // ===== LUPA PASSWORD =====
+    function resetPassword() {
+      const user = document.getElementById("forgotUser").value.trim();
+      const newPass = document.getElementById("newPass").value.trim();
+      if (!user || !newPass) { alert("Isi username dan password baru!"); return; }
+
+      let users = JSON.parse(localStorage.getItem("users") || "[]");
+      let akun = users.find(u => u.user === user);
+      if (!akun) { alert("Username tidak ditemukan!"); return; }
+
+      akun.pass = newPass;
+      localStorage.setItem("users", JSON.stringify(users));
+      alert("Password berhasil direset, silakan login.");
+      showLogin();
+    }
+
+    // ===== NAVIGASI =====
+    function showLogin() {
+      document.getElementById("loginPage").style.display = "block";
+      document.getElementById("registerPage").style.display = "none";
+      document.getElementById("forgotPage").style.display = "none";
+      document.getElementById("absensiPage").style.display = "none";
+    }
+
+    function showRegister() {
+      document.getElementById("loginPage").style.display = "none";
+      document.getElementById("registerPage").style.display = "block";
+      document.getElementById("forgotPage").style.display = "none";
+      document.getElementById("absensiPage").style.display = "none";
+    }
+
+    function showForgot() {
+      document.getElementById("loginPage").style.display = "none";
+      document.getElementById("registerPage").style.display = "none";
+      document.getElementById("forgotPage").style.display = "block";
+      document.getElementById("absensiPage").style.display = "none";
+    }
+
+    function showAbsensi() {
+      document.getElementById("loginPage").style.display = "none";
+      document.getElementById("registerPage").style.display = "none";
+      document.getElementById("forgotPage").style.display = "none";
+      document.getElementById("absensiPage").style.display = "block";
+      document.getElementById("currentUser").innerText = currentUser;
+      document.getElementById("role").innerText = currentRole;
+
+      if (currentRole === "guru") {
+        document.getElementById("guruActions").style.display = "block";
+        document.getElementById("judulHalaman").innerText = "Absensi Saya";
+      } else {
+        document.getElementById("guruActions").style.display = "none";
+        document.getElementById("judulHalaman").innerText = "Data Absensi Semua Guru";
+      }
+      renderTabel();
+    }
+
+    // ===== ABSENSI =====
+    function saveData() { localStorage.setItem("absensiGuru", JSON.stringify(dataAbsensi)); }
+    function getTanggalHariIni() { return new Date().toLocaleDateString('id-ID'); }
+    function getJamSekarang() { return new Date().toLocaleTimeString('id-ID'); }
+
+    function absenMasuk() {
+      const tanggal = getTanggalHariIni();
+      const jamMasuk = getJamSekarang();
+      let entry = dataAbsensi.find(d => d.nama === currentUser && d.tanggal === tanggal);
+      if (entry) { alert("Anda sudah absen masuk hari ini."); return; }
+      dataAbsensi.push({ tanggal, nama: currentUser, jamMasuk, jamPulang: "" });
+      saveData(); renderTabel();
+    }
+
+    function absenPulang() {
+      const tanggal = getTanggalHariIni();
+      const jamPulang = getJamSekarang();
+      let entry = dataAbsensi.find(d => d.nama === currentUser && d.tanggal === tanggal);
+      if (!entry) { alert("Anda belum absen masuk."); return; }
+      if (entry.jamPulang) { alert("Anda sudah absen pulang hari ini."); return; }
+      entry.jamPulang = jamPulang;
+      saveData(); renderTabel();
+    }
+
+    function renderTabel() {
+      const tbody = document.querySelector("#tabelAbsensi tbody");
+      tbody.innerHTML = "";
+      let dataTampil = (currentRole === "guru")
+        ? dataAbsensi.filter(d => d.nama === currentUser)
+        : dataAbsensi;
+      dataTampil.forEach(d => {
+        tbody.innerHTML += `
+          <tr>
+            <td>${d.tanggal}</td>
+            <td>${d.nama}</td>
+            <td>${d.jamMasuk}</td>
+            <td>${d.jamPulang || "-"}</td>
+          </tr>`;
+      });
+    }
+
+    function exportCSV() {
+      if (dataAbsensi.length === 0) { alert("Belum ada data absensi!"); return; }
+      let csv = "Tanggal,Nama Guru,Jam Masuk,Jam Pulang\n";
+      dataAbsensi.forEach(d => { csv += `${d.tanggal},${d.nama},${d.jamMasuk},${d.jamPulang}\n`; });
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "absensi_guru.csv"; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function resetData() {
+      if (currentRole !== "admin") { alert("Hanya admin yang bisa reset data!"); return; }
+      if (confirm("Yakin ingin menghapus semua data absensi?")) {
+        dataAbsensi = []; saveData(); renderTabel();
+      }
+    }
+  </script>
+</body>
+</html>
